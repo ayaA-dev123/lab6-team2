@@ -30,6 +30,15 @@ jobs:
         run: |
           set -o pipefail
           docker run -d --name lab6-test -p 127.0.0.1:8080:8080 lab6:candidate
+          # Wait until the service answers on /health (up to ~30s)
+          ready=false
+          for i in $(seq 1 60); do
+            if curl -fs http://127.0.0.1:8080/health >/dev/null 2>&1; then ready=true; break; fi
+            sleep 0.5
+          done
+          docker ps -a
+          docker logs lab6-test
+          if [ "$ready" != true ]; then echo "Service did not become ready on :8080"; exit 1; fi
           python3 test_probe.py 2>&1 | tee test-report.txt
       - name: Deploy same image to temporary staging
         shell: bash
@@ -37,6 +46,13 @@ jobs:
           docker logs lab6-test > test-container.log 2>&1
           docker rm -f lab6-test
           docker run -d --name lab6-stage -p 127.0.0.1:8080:8080 lab6:candidate
+          ready=false
+          for i in $(seq 1 60); do
+            if curl -fs http://127.0.0.1:8080/health >/dev/null 2>&1; then ready=true; break; fi
+            sleep 0.5
+          done
+          docker logs lab6-stage
+          if [ "$ready" != true ]; then echo "Staging did not become ready on :8080"; exit 1; fi
           docker inspect lab6-stage --format '{{.Image}}' > deployed-image-id.txt
           diff image-id.txt deployed-image-id.txt
           python3 test_probe.py > smoke-report.txt 2>&1
